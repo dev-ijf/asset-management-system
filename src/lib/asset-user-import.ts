@@ -30,7 +30,9 @@ export type AssetUserImportRow = {
   department: string;
   notes: string;
   departmentId: string | null;
-  result: "Ready" | "Duplicate" | "Invalid" | "Success" | "Failed";
+  /** Existing asset user to update when the name matches one record. */
+  targetId: string | null;
+  result: "Ready" | "Update" | "Duplicate" | "Invalid" | "Success" | "Updated" | "Failed";
   reason: string;
 };
 
@@ -62,12 +64,13 @@ export async function assetUserTemplate() {
     instructions: [
       ["Kolom", "Wajib", "Format", "Keterangan"],
       ["Name", "Ya", "Teks", `Nama pengguna aset, maksimal ${TEXT_LIMITS.name} karakter.`],
-      ["Email", "Tidak", "email", "Jika diisi harus valid. Email yang sudah terdaftar dilewati (tidak dobel)."],
+      ["Email", "Tidak", "email", "Jika diisi harus valid dan belum dipakai pengguna aset lain."],
       ["Phone", "Tidak", "Teks", `Maksimal ${TEXT_LIMITS.phone} karakter. Simpan sebagai teks agar angka 0 di depan tidak hilang.`],
       ["Department", "Tidak", "Dropdown", "Pilih dari dropdown (daftar ada di sheet Reference Data). Untuk file CSV boleh diisi kode, nama, atau path department."],
       ["Notes", "Tidak", "Teks", `Catatan, maksimal ${TEXT_LIMITS.description} karakter.`],
       ["", "", "", ""],
-      ["Duplikat", "", "", "Baris dilewati jika email sudah ada, atau (tanpa email) nama + department yang sama sudah ada, termasuk duplikat di dalam file."],
+      ["Update", "", "", "Jika Name sama dengan pengguna aset yang sudah ada, data itu diperbarui. Kolom yang dikosongkan tidak menghapus data lama."],
+      ["Duplikat", "", "", "Baris dilewati jika Name muncul dua kali di file, atau email sudah dipakai pengguna aset lain."],
       ["Batas", "", "", `Maksimal ${MAX_BULK_ROWS} baris per file, ukuran 2 MB, format .xlsx atau .csv.`],
     ],
   });
@@ -92,7 +95,6 @@ function readMatrix(buffer: Buffer, filename: string) {
   return { sheet, matrix };
 }
 
-const dupKey = (name: string, departmentId: string | null) => `${name.toLowerCase()}|${departmentId ?? ""}`;
 
 /** Parses and validates the file without writing anything. */
 export async function previewAssetUserImport(buffer: Buffer, filename: string): Promise<AssetUserImportRow[]> {
@@ -103,9 +105,16 @@ export async function previewAssetUserImport(buffer: Buffer, filename: string): 
   }
 
   const { byKey } = await departmentLookup();
-  const existing = await prisma.assetUser.findMany({ select: { name: true, email: true, departmentId: true } });
-  const emails = new Set(existing.filter((u) => u.email).map((u) => u.email!.toLowerCase()));
-  const names = new Set(existing.map((u) => dupKey(u.name, u.departmentId)));
+  const existing = await prisma.assetUser.findMany({
+    select: { id: true, name: true, email: true, phone: true, departmentId: true, notes: true },
+  });
+  const byName = new Map<string, typeof existing>();
+  const emailOwner = new Map<string, string>(); // email -> asset user id
+  for (const user of existing) {
+    const key = user.name.toLowerCase();
+    byName.set(key, [...(byName.get(key) ?? []), user]);
+    if (user.email) emailOwner.set(user.email.toLowerCase(), user.id);
+  }
   const fileEmails = new Set<string>();
   const fileNames = new Set<string>();
 
@@ -133,13 +142,43 @@ export async function previewAssetUserImport(buffer: Buffer, filename: string): 
       else departmentId = match;
     }
 
-    let duplicate = "";
-    if (!reason) {
-      const key = dupKey(values.Name, departmentId);
-      if (email && emails.has(email)) duplicate = "Email sudah terdaftar sebagai pengguna aset.";
-      else if (email && fileEmails.has(email)) duplicate = "Email dobel di dalam file.";
-      else if (!email && names.has(key)) duplicate = "Nama dengan department yang sama sudah ada.";
-      else if (!email && fileNames.has(key)) duplicate = "Nama dengan department yang sama dobel di dalam file.";
+    let result: AssetUserImportRow["result"] = "Ready";
+    let note = "";
+    let targetId: string | null = null;
+    if (reason) result = "Invalid";
+    else {
+      const key = values.Name.toLowerCase();
+      const matches = byName.get(key) ?? [];
+      const owner = email ? emailOwner.get(email) : undefined;
+      if (fileNames.has(key)) {
+        result = "Duplicate";
+        note = "Name dobel di dalam file.";
+      } else if (matches.length > 1) {
+        result = "Invalid";
+        note = `Ada ${matches.length} pengguna aset bernama "${values.Name}"; perbarui manual di halaman Asset User.`;
+      } else if (email && fileEmails.has(email)) {
+        result = "Duplicate";
+        note = "Email dobel di dalam file.";
+      } else if (email && owner && owner !== matches[0]?.id) {
+        result = "Duplicate";
+        note = "Email sudah dipakai pengguna aset lain.";
+      } else if (matches.length === 1) {
+        // Only filled cells change the record; blank cells keep the old value.
+        const current = matches[0];
+        const changed: string[] = [];
+        if (email && email !== (current.email ?? "").toLowerCase()) changed.push("Email");
+        if (values.Phone && values.Phone !== (current.phone ?? "")) changed.push("Phone");
+        if (departmentId && departmentId !== current.departmentId) changed.push("Department");
+        if (values.Notes && values.Notes !== (current.notes ?? "")) changed.push("Notes");
+        targetId = current.id;
+        if (changed.length) {
+          result = "Update";
+          note = `Nama sudah ada; diperbarui: ${changed.join(", ")}.`;
+        } else {
+          result = "Duplicate";
+          note = "Nama sudah ada dan datanya sama, tidak ada perubahan.";
+        }
+      }
       if (email) fileEmails.add(email);
       fileNames.add(key);
     }
@@ -152,18 +191,40 @@ export async function previewAssetUserImport(buffer: Buffer, filename: string): 
       department: values.Department,
       notes: values.Notes,
       departmentId,
-      result: reason ? "Invalid" : duplicate ? "Duplicate" : "Ready",
-      reason: reason || duplicate,
+      targetId,
+      result,
+      reason: reason || note,
     });
   });
   if (rows.length === 0) throw new Error("File tidak memiliki data pengguna aset.");
   return rows;
 }
 
-/** Validates the file again (data may have changed since the preview) and creates the Ready rows. */
+/**
+ * Validates the file again (data may have changed since the preview), creates the Ready rows
+ * and updates the matched records with the cells that were filled in.
+ */
 export async function importAssetUsers(buffer: Buffer, filename: string) {
   const rows = await previewAssetUserImport(buffer, filename);
   for (const row of rows) {
+    if (row.result === "Update" && row.targetId) {
+      try {
+        await prisma.assetUser.update({
+          where: { id: row.targetId },
+          data: {
+            ...(row.email ? { email: row.email } : {}),
+            ...(row.phone ? { phone: row.phone } : {}),
+            ...(row.departmentId ? { departmentId: row.departmentId } : {}),
+            ...(row.notes ? { notes: row.notes } : {}),
+          },
+        });
+        row.result = "Updated";
+      } catch {
+        row.result = "Failed";
+        row.reason = "Gagal diperbarui. Coba lagi.";
+      }
+      continue;
+    }
     if (row.result !== "Ready") continue;
     try {
       await prisma.assetUser.create({

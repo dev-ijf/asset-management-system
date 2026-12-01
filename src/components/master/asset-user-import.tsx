@@ -16,10 +16,12 @@ import type { AssetUserImportRow } from "@/lib/asset-user-import";
 const MAX_BYTES = 2 * 1024 * 1024;
 
 const RESULT_LABEL: Record<AssetUserImportRow["result"], { text: string; tone: string }> = {
-  Ready: { text: "Siap diimpor", tone: "text-[var(--primary)]" },
-  Duplicate: { text: "Dilewati (duplikat)", tone: "text-[var(--warning)]" },
+  Ready: { text: "Baru", tone: "text-[var(--primary)]" },
+  Update: { text: "Akan diperbarui", tone: "text-[var(--primary)]" },
+  Duplicate: { text: "Dilewati", tone: "text-[var(--warning)]" },
   Invalid: { text: "Tidak valid", tone: "text-[var(--danger)]" },
-  Success: { text: "Berhasil", tone: "text-[#13a251]" },
+  Success: { text: "Ditambahkan", tone: "text-[#13a251]" },
+  Updated: { text: "Diperbarui", tone: "text-[#13a251]" },
   Failed: { text: "Gagal", tone: "text-[var(--danger)]" },
 };
 
@@ -96,7 +98,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   }
 
   const count = (result: AssetUserImportRow["result"]) => rows?.filter((row) => row.result === result).length ?? 0;
-  const ready = count("Ready");
+  const ready = count("Ready") + count("Update");
 
   return (
     <dialog
@@ -136,7 +138,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             Download Template
           </Button>
           <p className="my-3 text-sm text-[var(--muted)]">
-            Isi template lalu upload untuk divalidasi. Data lama tidak diubah; email yang sudah terdaftar dilewati. Maksimal 200 baris, 2 MB.
+            Isi template lalu upload untuk divalidasi. Jika Name sudah ada, data lama diperbarui (kolom kosong tidak menghapus data lama). Maksimal 200 baris, 2 MB.
           </p>
           <label
             className={`mb-4 block rounded-lg border-2 border-dashed p-6 text-center text-sm ${
@@ -172,8 +174,9 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
           <h3 className="mb-3 font-semibold">{done ? "Import selesai" : "Pratinjau — belum ada data yang disimpan"}</h3>
           <div aria-live="polite" className="mb-4 flex flex-wrap gap-4 rounded-md bg-[var(--primary-soft)] p-3 text-sm">
             <span>Total baris: {rows.length}</span>
-            <span>{done ? `Berhasil: ${count("Success")}` : `Siap diimpor: ${ready}`}</span>
-            <span>Duplikat dilewati: {count("Duplicate")}</span>
+            <span>{done ? `Ditambahkan: ${count("Success")}` : `Baru: ${count("Ready")}`}</span>
+            <span>{done ? `Diperbarui: ${count("Updated")}` : `Akan diperbarui: ${count("Update")}`}</span>
+            <span>Dilewati: {count("Duplicate")}</span>
             <span>Tidak valid: {count("Invalid")}</span>
             {done ? <span>Gagal: {count("Failed")}</span> : null}
           </div>
@@ -221,18 +224,19 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
                 setRows(finished);
                 setDone(true);
                 router.refresh();
-                const success = finished.filter((row) => row.result === "Success").length;
-                const skipped = finished.length - success;
+                const added = finished.filter((row) => row.result === "Success").length;
+                const updated = finished.filter((row) => row.result === "Updated").length;
+                const skipped = finished.length - added - updated;
                 showToast(
-                  success === 0
-                    ? "Tidak ada pengguna aset yang diimpor."
-                    : `${success} pengguna aset berhasil diimpor.${skipped ? ` ${skipped} baris dilewati atau gagal.` : ""}`,
-                  success > 0 ? "success" : "error",
+                  added + updated === 0
+                    ? "Tidak ada pengguna aset yang disimpan."
+                    : `${added} ditambahkan, ${updated} diperbarui.${skipped ? ` ${skipped} baris dilewati atau gagal.` : ""}`,
+                  added + updated > 0 ? "success" : "error",
                 );
               })
             }
           >
-            {busy ? "Mengimpor..." : `Impor (${ready})`}
+            {busy ? "Mengimpor..." : `Simpan (${ready})`}
           </Button>
         ) : null}
       </div>
