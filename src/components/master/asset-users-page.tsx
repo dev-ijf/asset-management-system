@@ -5,6 +5,7 @@ import {
   deleteAssetUserAction,
   updateAssetUserAction,
 } from "@/app/(dashboard)/dashboard/master/asset-user-actions";
+import { AssetUserImportButton } from "@/components/master/asset-user-import";
 import { MasterCreateAction, MasterRowActions, type MasterCrudRecord, type MasterField } from "@/components/master/master-crud-client";
 import { DataTable } from "@/components/tables/data-table";
 import { Pagination } from "@/components/tables/pagination";
@@ -85,14 +86,17 @@ export async function AssetUsersPage({ search = "", paginationQuery }: Props) {
           title="Pengguna Aset"
           subtitle="Kelola pengguna akhir aset untuk peminjaman, movement, dan histori penggunaan."
           actions={
-            <MasterCreateAction
-              action={createAssetUserAction}
-              buttonLabel="Tambah Pengguna"
-              canManage={canManage}
-              description="Buat data pengguna aset baru."
-              fields={fields}
-              title="Tambah Pengguna Aset"
-            />
+            <div className="flex flex-wrap gap-2">
+              <AssetUserImportButton canManage={canManage} />
+              <MasterCreateAction
+                action={createAssetUserAction}
+                buttonLabel="Tambah Pengguna"
+                canManage={canManage}
+                description="Buat data pengguna aset baru."
+                fields={fields}
+                title="Tambah Pengguna Aset"
+              />
+            </div>
           }
         />
         <Card>

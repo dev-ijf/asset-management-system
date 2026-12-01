@@ -76,7 +76,7 @@ export type BulkRow = {
 export type BulkPreview = { id: string; mode: BulkMode; filename: string; rows: BulkRow[]; completed: boolean };
 
 // Bound decompression before handing an XLSX archive to the existing parser.
-function validateZip(buffer: Buffer) {
+export function validateZip(buffer: Buffer) {
   let end = -1;
   for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 65557); i--) {
     if (buffer.readUInt32LE(i) === 0x06054b50) { end = i; break; }
