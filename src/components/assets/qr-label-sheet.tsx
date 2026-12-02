@@ -47,7 +47,7 @@ function useQrSvgs(assets: QrAsset[]) {
   return svgs;
 }
 
-export function QrLabelSheet({ assets, filtered }: { assets: QrAsset[]; filtered: boolean }) {
+export function QrLabelSheet({ assets, scope }: { assets: QrAsset[]; scope: string }) {
   const [size, setSize] = useState<Size>("small");
   const [showName, setShowName] = useState(false);
   const svgs = useQrSvgs(assets);
@@ -73,7 +73,7 @@ export function QrLabelSheet({ assets, filtered }: { assets: QrAsset[]; filtered
           <div className="mr-auto">
             <p className="text-sm font-semibold text-[var(--text)]">Print QR Asset</p>
             <p className="text-xs text-[var(--muted)]">
-              {assets.length} asset{filtered ? " sesuai filter Data Asset" : " (semua asset aktif)"}
+              {assets.length} asset {scope}
               {ready ? "" : ` · membuat QR ${svgs.length}/${assets.length}…`}
             </p>
           </div>

@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Upload, X } from "lucide-react";
+import { Download, QrCode, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast-provider";
 import { DataTable } from "@/components/tables/data-table";
@@ -51,13 +51,16 @@ export function AssetBulkTable({ columns, rows, ids, codes }: { columns: string[
   const router = useRouter();
   const { showToast } = useToast();
   useEffect(() => { if (selectAll.current) selectAll.current.indeterminate = visible.length > 0 && !all; }, [visible.length, all]);
-  if (!canManage) return <DataTable columns={columns} rows={rows} />;
   return <>
     <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
       <span aria-live="polite">{visible.length} Asset Selected</span>
-      <Button variant="secondary" disabled={!visible.length} onClick={() => open("UPDATE")}>Bulk Update</Button>
-      <Button variant="warning" disabled={!visible.length} onClick={() => setArchiveOpen(true)}>Arsipkan Pilihan</Button>
-      <Button variant="danger" disabled={!visible.length} onClick={() => open("DELETE")}>Hapus Pilihan</Button>
+      <Button variant="secondary" disabled={!visible.length} title="Print QR hanya untuk asset yang dicentang"
+        onClick={() => window.open(`/print/qr-labels?ids=${visible.join(",")}`, "_blank", "noopener")}><QrCode className="h-4 w-4" />Print QR Pilihan</Button>
+      {canManage ? <>
+        <Button variant="secondary" disabled={!visible.length} onClick={() => open("UPDATE")}>Bulk Update</Button>
+        <Button variant="warning" disabled={!visible.length} onClick={() => setArchiveOpen(true)}>Arsipkan Pilihan</Button>
+        <Button variant="danger" disabled={!visible.length} onClick={() => open("DELETE")}>Hapus Pilihan</Button>
+      </> : null}
       {ids.length > 200 ? <span className="text-[var(--muted)]">Maksimal 200 pilihan; Select All memilih 200 baris pertama.</span> : null}
     </div>
     <DataTable columns={[<input key="select" ref={selectAll} type="checkbox" aria-label="Select All" checked={all} disabled={!ids.length}
